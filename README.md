@@ -1,4 +1,4 @@
-# Mount Preview
+# XIV Mount Preview
 
 Ever thrown something away thinking its just trash *(like the Gobwalker cog)* and realised later that was a mount? I haven't but plenty of friends have. 
 
