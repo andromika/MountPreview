@@ -1,6 +1,7 @@
 using System;
 using Dalamud.Plugin.Services;
 using FFXIVClientStructs.FFXIV.Client.Game;
+using FFXIVClientStructs.FFXIV.Client.Game.UI;
 using FFXIVClientStructs.FFXIV.Client.UI;
 using FFXIVClientStructs.FFXIV.Client.UI.Misc;
 using FFXIVClientStructs.FFXIV.Component.GUI;
@@ -11,6 +12,8 @@ public sealed class InventoryLootIconController : IDisposable
 {
     private const uint SlotNodeIdOffset = 3;
     private const uint DragDropIconNodeId = 2;
+    private const uint NeedGreedListNodeId = 6;
+    private const uint NeedGreedItemIconNodeId = 13;
 
     private readonly Configuration configuration;
     private readonly MountDetector mountDetector;
@@ -62,7 +65,7 @@ public sealed class InventoryLootIconController : IDisposable
         if (unitManager == null)
             return;
 
-        // Open All inventory (InventoryExpansion): 4 bags via GridChildInfo[0..3].
+        // Open All (4 bags)
         var expansion = (AddonInventoryExpansion*)unitManager->GetAddonByName("InventoryExpansion");
         if (expansion != null && expansion->IsVisible)
         {
@@ -96,16 +99,14 @@ public sealed class InventoryLootIconController : IDisposable
                     };
 
                     if (bagIndex >= 0)
-                    {
                         UpdateBagAddon(info->AtkUnitBase, bagIndex, replace);
-                    }
                 }
             }
 
             return;
         }
 
-        // Expanded inventory (InventoryLarge): 2 bags via AddonControl.ChildAddons.
+        // Expanded (2 bags)
         var large = (AddonInventoryLarge*)unitManager->GetAddonByName("InventoryLarge");
         if (large != null && large->IsVisible && large->TabIndex is 0 or 1)
         {
@@ -124,15 +125,13 @@ public sealed class InventoryLootIconController : IDisposable
                 };
 
                 if (offset >= 0)
-                {
                     UpdateBagAddon(info->AtkUnitBase, baseBag + offset, replace);
-                }
             }
 
             return;
         }
 
-        // Normal inventory (Inventory): 1 bag via AddonControl.ChildAddons.
+        // Normal (1 bag)
         var normal = (AddonInventory*)unitManager->GetAddonByName("Inventory");
         if (normal != null && normal->IsVisible && normal->TabIndex is >= 0 and <= 3)
         {
@@ -157,6 +156,7 @@ public sealed class InventoryLootIconController : IDisposable
         if (invManager == null)
             return;
 
+        // /isort is client-side only, so map visual slot -> real bag/slot through ItemOrderModule
         var itemOrder = ItemOrderModule.Instance();
         var sorter = itemOrder != null ? itemOrder->InventorySorter : null;
 
@@ -199,8 +199,7 @@ public sealed class InventoryLootIconController : IDisposable
                 continue;
 
             var dragDrop = (AtkComponentDragDrop*)compNode->Component;
-            var icon = GetIconFromDragDrop(dragDrop);
-            ApplyIconSwap(icon, dragDrop, mountInfo, replace, allowZeroCurrentIconId: false);
+            ApplyIconSwap(GetIconFromDragDrop(dragDrop), dragDrop, mountInfo, replace);
         }
     }
 
@@ -211,39 +210,94 @@ public sealed class InventoryLootIconController : IDisposable
             return;
 
         var addon = (AddonNeedGreed*)unitManager->GetAddonByName("NeedGreed");
-        if (addon == null || !addon->IsVisible || addon->NumItems <= 0)
+        if (addon == null || !addon->IsVisible)
             return;
 
-        var items = addon->Items;
-        var itemCount = Math.Min(addon->NumItems, items.Length);
-
-        // Update the selected item icon in the NeedGreed header if it's a mount item.
-        if (addon->SelectedItemIndex >= 0 && addon->SelectedItemIndex < itemCount)
-        {
-            var selectedBaseId = MountDetector.NormalizeItemId(items[addon->SelectedItemIndex].ItemId);
-            if (selectedBaseId != 0 && mountDetector.TryGetMountInfo(selectedBaseId, out var selectedMount) && selectedMount != null)
-            {
-                SwapMatchingIconsInNodeList(&addon->UldManager, selectedMount, replace, allowZeroCurrentIconId: false);
-            }
-        }
-
-        // Update each loot row inside NeedGreed's AtkComponentList.
-        var list = FindFirstListComponent(&addon->UldManager);
+        var list = addon->GetComponentListById(NeedGreedListNodeId);
+        if (list == null)
+            list = FindFirstListComponent(&addon->UldManager);
         if (list == null || list->ItemRendererList == null)
             return;
 
-        var rows = Math.Min(list->ListLength, itemCount);
-        for (var r = 0; r < rows; r++)
+        var listCount = Math.Min(list->ListLength, 16);
+        if (listCount <= 0)
+            return;
+
+        Span<uint> itemIds = stackalloc uint[16];
+        var addonItems = addon->Items;
+        var hasAddonItemIds = false;
+        var addonCount = Math.Min(addon->NumItems, addonItems.Length);
+        for (var i = 0; i < addonCount; i++)
         {
-            var renderer = list->ItemRendererList[r].AtkComponentListItemRenderer;
-            if (renderer == null)
+            itemIds[i] = addonItems[i].ItemId;
+            if (itemIds[i] != 0)
+                hasAddonItemIds = true;
+        }
+
+        if (!hasAddonItemIds)
+        {
+            var loot = Loot.Instance();
+            if (loot != null)
+            {
+                var lootItems = loot->Items;
+                var idx = 0;
+                for (var i = 0; i < lootItems.Length && idx < 16; i++)
+                {
+                    if (lootItems[i].ItemId != 0)
+                        itemIds[idx++] = lootItems[i].ItemId;
+                }
+            }
+        }
+
+        for (var i = 0; i < listCount; i++)
+        {
+            var baseItemId = MountDetector.NormalizeItemId(itemIds[i]);
+            if (baseItemId == 0 ||
+                !mountDetector.TryGetMountInfo(baseItemId, out var mountInfo) ||
+                mountInfo == null ||
+                !mountInfo.HasMountIconTexture ||
+                mountInfo.MountIconId == 0)
+            {
+                continue;
+            }
+
+            var targetIconId = replace ? mountInfo.MountIconId : mountInfo.ItemIconId;
+            var hasAddonSlot = i < addonCount && addonItems[i].ItemId != 0;
+            var addonIconId = hasAddonSlot ? addonItems[i].IconId : 0u;
+            var listIconId = list->ItemRendererList[i].IconId;
+
+            if ((!hasAddonSlot || addonIconId == targetIconId) && listIconId == targetIconId)
                 continue;
 
-            var baseItemId = MountDetector.NormalizeItemId(items[r].ItemId);
-            if (baseItemId == 0 || !mountDetector.TryGetMountInfo(baseItemId, out var mountInfo) || mountInfo == null)
+            if (replace)
+            {
+                var addonMatches = !hasAddonSlot || addonIconId == mountInfo.ItemIconId || addonIconId == mountInfo.MountIconId || addonIconId == 0;
+                var listMatches = listIconId == mountInfo.ItemIconId || listIconId == mountInfo.MountIconId || listIconId == 0;
+                if (!addonMatches || !listMatches)
+                    continue;
+            }
+            else if (addonIconId != mountInfo.MountIconId && listIconId != mountInfo.MountIconId)
+            {
                 continue;
+            }
 
-            SwapMatchingIconsInNodeList(&renderer->UldManager, mountInfo, replace, allowZeroCurrentIconId: true);
+            // NeedGreed redraws node #13 from addon->Items[i].IconId on its own tick, so update both
+            if (hasAddonSlot)
+                addonItems[i].IconId = targetIconId;
+
+            list->SetItemIcon(i, targetIconId);
+
+            var renderer = list->GetItemRenderer(i);
+            if (renderer != null)
+            {
+                var iconResNode = renderer->UldManager.SearchNodeById(NeedGreedItemIconNodeId);
+                if (iconResNode != null && iconResNode->Type == NodeType.Image)
+                {
+                    var iconImage = (AtkImageNode*)iconResNode;
+                    iconImage->LoadIconTexture(targetIconId, 0);
+                    iconImage->AtkResNode.IsDirty = true;
+                }
+            }
         }
     }
 
@@ -261,14 +315,10 @@ public sealed class InventoryLootIconController : IDisposable
         if (hoveredId == 0 || !mountDetector.TryGetMountInfo(hoveredId, out var mountInfo) || mountInfo == null)
             return;
 
-        SwapMatchingIconsInNodeList(&dragDropAddon->UldManager, mountInfo, replace, allowZeroCurrentIconId: false);
+        SwapMatchingIconsInNodeList(&dragDropAddon->UldManager, mountInfo, replace);
     }
 
-    private static unsafe void SwapMatchingIconsInNodeList(
-        AtkUldManager* uldManager,
-        MountItemInfo mountInfo,
-        bool replace,
-        bool allowZeroCurrentIconId)
+    private static unsafe void SwapMatchingIconsInNodeList(AtkUldManager* uldManager, MountItemInfo mountInfo, bool replace)
     {
         if (uldManager == null || uldManager->NodeList == null || !mountInfo.HasMountIconTexture || mountInfo.MountIconId == 0)
             return;
@@ -287,12 +337,12 @@ public sealed class InventoryLootIconController : IDisposable
             var type = compNode->Component->GetComponentType();
             if (type == ComponentType.Icon)
             {
-                ApplyIconSwap((AtkComponentIcon*)compNode->Component, null, mountInfo, replace, allowZeroCurrentIconId);
+                ApplyIconSwap((AtkComponentIcon*)compNode->Component, null, mountInfo, replace);
             }
             else if (type == ComponentType.DragDrop)
             {
                 var dragDrop = (AtkComponentDragDrop*)compNode->Component;
-                ApplyIconSwap(GetIconFromDragDrop(dragDrop), dragDrop, mountInfo, replace, allowZeroCurrentIconId);
+                ApplyIconSwap(GetIconFromDragDrop(dragDrop), dragDrop, mountInfo, replace);
             }
         }
     }
@@ -343,8 +393,7 @@ public sealed class InventoryLootIconController : IDisposable
         AtkComponentIcon* icon,
         AtkComponentDragDrop* dragDrop,
         MountItemInfo mountInfo,
-        bool replace,
-        bool allowZeroCurrentIconId)
+        bool replace)
     {
         if (icon == null)
             return;
@@ -354,17 +403,10 @@ public sealed class InventoryLootIconController : IDisposable
         if (currentIconId == targetIconId)
             return;
 
-        if (replace)
-        {
-            var matchesItemIcon = currentIconId == mountInfo.ItemIconId || (allowZeroCurrentIconId && currentIconId == 0);
-            if (!matchesItemIcon)
-                return;
-        }
-        else
-        {
-            if (currentIconId != mountInfo.MountIconId)
-                return;
-        }
+        if (replace && currentIconId != mountInfo.ItemIconId)
+            return;
+        if (!replace && currentIconId != mountInfo.MountIconId)
+            return;
 
         var loaded = icon->LoadIcon(targetIconId);
         if (icon->IconImage != null)
