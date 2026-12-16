@@ -1,26 +1,25 @@
 using System;
 using System.Numerics;
 using Dalamud.Bindings.ImGui;
-using Dalamud.Interface.Colors;
 using Dalamud.Interface.Utility;
 using Dalamud.Interface.Utility.Raii;
 using Dalamud.Interface.Windowing;
 
 namespace MountPreview.Windows;
 
-public class ConfigWindow : Window, IDisposable
+public sealed class ConfigWindow : Window, IDisposable
 {
     private const float DefaultArtworkScale = 0.8f;
 
     private readonly Plugin plugin;
 
     public ConfigWindow(Plugin plugin)
-        : base("MountPreview Settings###MountPreviewConfigWindow", ImGuiWindowFlags.AlwaysAutoResize)
+        : base("MountPreview###MountPreviewConfigWindow", ImGuiWindowFlags.AlwaysAutoResize | ImGuiWindowFlags.NoCollapse)
     {
         SizeConstraints = new WindowSizeConstraints
         {
-            MinimumSize = new Vector2(340, 140),
-            MaximumSize = new Vector2(600, 500),
+            MinimumSize = new Vector2(310, 0),
+            MaximumSize = new Vector2(500, 400),
         };
 
         this.plugin = plugin;
@@ -56,11 +55,11 @@ public class ConfigWindow : Window, IDisposable
         }
 
         if (ImGui.IsItemHovered())
-            ImGui.SetTooltip("Attach the Mount Guide artwork to the bottom of the item tooltip.");
+            ImGui.SetTooltip("Attach the Mount Guide artwork to the bottom of mount item tooltips.");
 
         using (ImRaii.Disabled(!config.ShowArtwork))
         {
-            ImGui.SetNextItemWidth(180f * ImGuiHelpers.GlobalScale);
+            ImGui.SetNextItemWidth(160f * ImGuiHelpers.GlobalScale);
             var sizePercent = Math.Clamp((int)MathF.Round(config.ArtworkScale * 100f), 30, 100);
             if (ImGui.SliderInt("Artwork size", ref sizePercent, 30, 100, "%d%%"))
             {
@@ -69,38 +68,13 @@ public class ConfigWindow : Window, IDisposable
             }
 
             if (ImGui.IsItemHovered())
-                ImGui.SetTooltip("Width and height of the Mount Guide artwork relative to the tooltip width.");
+                ImGui.SetTooltip("Size of the Mount Guide artwork relative to the tooltip width.");
 
             ImGui.SameLine();
             if (ImGui.Button("Reset"))
             {
                 config.ArtworkScale = DefaultArtworkScale;
                 config.Save();
-            }
-        }
-
-        ImGui.Spacing();
-        if (ImGui.CollapsingHeader("Status"))
-        {
-            var artwork = plugin.ArtworkController;
-            var icon = plugin.IconController;
-
-            ImGui.TextUnformatted($"Artwork Renderer: {(artwork.IsUsingFallback ? "ImGui Overlay Fallback" : artwork.IsNativeNodeAttached ? "KamiToolKit Native Node" : "Idle")}");
-            ImGui.TextUnformatted($"Tooltip Icon Swapped: {(icon.IsIconReplaced ? "Yes" : "No")}");
-            ImGui.TextUnformatted($"Tooltip Active: {(detector.IsTooltipVisible ? "Yes" : "No")} ({detector.CurrentSource})");
-
-            if (detector.CurrentMount is { } mount)
-            {
-                ImGui.TextColored(ImGuiColors.HealerGreen, $"Mount: #{mount.MountId} ({mount.MountName})");
-                ImGui.TextUnformatted($"Icon: {mount.ItemIconId} -> {mount.MountIconId} | Artwork: {mount.ArtworkIconId}");
-            }
-            else if (detector.CurrentNormalizedItemId != 0)
-            {
-                ImGui.TextColored(ImGuiColors.DalamudGrey, $"Non-mount: {detector.CurrentItemName} ({detector.CurrentNormalizedItemId})");
-            }
-            else
-            {
-                ImGui.TextDisabled("Hover a mount item or click a chat item link to preview.");
             }
         }
     }
