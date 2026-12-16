@@ -58,7 +58,7 @@ public sealed class Plugin : IAsyncDalamudPlugin
         PluginInterface.UiBuilder.OpenMainUi += ToggleConfigUi;
 
         isLoaded = true;
-        Log.Information("MountPreview loaded (Milestone 3: Icon Swap).");
+        Log.Information("MountPreview loaded.");
     }
 
     public async ValueTask DisposeAsync()
