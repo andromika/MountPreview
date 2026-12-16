@@ -30,16 +30,19 @@ public sealed class TooltipArtworkController : IDisposable
     private nint attachedAddonPtr;
 
     private bool isArtworkActive;
+    private bool isTextureLoaded;
     private bool useImGuiFallback;
     private MountItemInfo? activeMount;
     private uint loadedArtworkIconId;
     private int loadGeneration;
 
-    // Track only the height delta we added so we coexist cleanly with other tooltip plugins.
-    private ushort lastAddedHeight;
-
-    // Saved RootNode Y for PreUpdate -> PostDraw screen-bounds clamping.
-    private bool hasSavedRootY;
+    // Temporary PreUpdate -> PostDraw expansion/clamping state so other plugins
+    // (e.g. Price Insight) and Alt-hide/show never see our expanded tooltip height.
+    private bool hasTemporaryLayout;
+    private ushort savedWindowHeight;
+    private ushort savedBgHeight;
+    private ushort savedRootHeight;
+    private float savedInsertNodeY;
     private short savedRootY;
 
     public bool IsNativeNodeAttached => IsNodeValid() && attachedAddonPtr != nint.Zero;
@@ -66,15 +69,13 @@ public sealed class TooltipArtworkController : IDisposable
     {
         if (addon == null)
         {
-            ClearArtwork(null, restoreHeight: false);
+            ClearArtwork(null);
             return;
         }
 
         if (!configuration.ShowArtwork || mountInfo == null || !mountInfo.HasArtworkTexture)
         {
-            // During PostRequestedUpdate for a non-mount item, the game already recalculated ItemDetail's height.
-            // If we were toggled off while the same mount tooltip is still open, RefreshActiveTooltip calls ClearArtwork(..., restoreHeight: true).
-            ClearArtwork(addon, restoreHeight: false);
+            ClearArtwork(addon);
             return;
         }
 
@@ -88,22 +89,13 @@ public sealed class TooltipArtworkController : IDisposable
         }
 
         useImGuiFallback = false;
-
-        if (!ApplyNativeLayout(addon))
-        {
-            HideNativeNode();
-            useImGuiFallback = true;
-            isArtworkActive = true;
-            return;
-        }
-
         isArtworkActive = true;
 
         if (loadedArtworkIconId != mountInfo.ArtworkIconId)
         {
             LoadArtworkTextureAsync(mountInfo.ArtworkIconId);
         }
-        else if (IsNodeValid())
+        else if (isTextureLoaded && IsNodeValid())
         {
             artworkNode!.IsVisible = true;
         }
@@ -111,32 +103,26 @@ public sealed class TooltipArtworkController : IDisposable
 
     public unsafe void OnToggleOff(AtkUnitBase* addon)
     {
-        ClearArtwork(addon, restoreHeight: true);
+        ClearArtwork(addon);
     }
 
     public unsafe void OnTooltipHidden(AtkUnitBase* addon)
     {
-        ClearArtwork(addon, restoreHeight: true);
+        ClearArtwork(addon);
     }
 
     public unsafe void OnTooltipFinalizing(AtkUnitBase* addon)
     {
-        RestoreClampedY(addon);
-        RestoreAddedHeight(addon);
+        RestoreTemporaryLayout(addon);
         DisposeNativeNode();
         isArtworkActive = false;
         useImGuiFallback = false;
         activeMount = null;
     }
 
-    public unsafe void ClearArtwork(AtkUnitBase* addon, bool restoreHeight = true)
+    public unsafe void ClearArtwork(AtkUnitBase* addon)
     {
-        RestoreClampedY(addon);
-        if (restoreHeight)
-            RestoreAddedHeight(addon);
-        else
-            lastAddedHeight = 0;
-
+        RestoreTemporaryLayout(addon);
         HideNativeNode();
         isArtworkActive = false;
         useImGuiFallback = false;
@@ -200,8 +186,7 @@ public sealed class TooltipArtworkController : IDisposable
         Interlocked.Increment(ref loadGeneration);
 
         var addon = RaptureAtkUnitManager.Instance()->GetAddonByName(TooltipDetector.AddonName);
-        RestoreClampedY(addon);
-        RestoreAddedHeight(addon);
+        RestoreTemporaryLayout(addon);
         DisposeNativeNode();
 
         isArtworkActive = false;
@@ -240,6 +225,7 @@ public sealed class TooltipArtworkController : IDisposable
             artworkNode = node;
             attachedAddonPtr = (nint)addon;
             loadedArtworkIconId = 0;
+            isTextureLoaded = false;
             return true;
         }
         catch (Exception ex)
@@ -250,152 +236,11 @@ public sealed class TooltipArtworkController : IDisposable
         }
     }
 
-    private unsafe bool ApplyNativeLayout(AtkUnitBase* addon)
-    {
-        if (!IsNodeValid())
-            return false;
-
-        var rootNode = addon->RootNode;
-        var windowNode = addon->WindowNode;
-        var insertNode = addon->GetNodeById(2);
-        if (rootNode == null || windowNode == null || windowNode->Component == null || insertNode == null)
-            return false;
-
-        // First undo any height we previously added if ItemDetail did not reset its own height
-        // (for example, when reappearing after pressing/releasing Alt or refreshing after a slider change).
-        RestoreAddedHeight(addon);
-
-        var bgNode = windowNode->Component->UldManager.SearchNodeById(2);
-        var currentWindowHeight = windowNode->AtkResNode.Height;
-
-        // Measure the actual bottom of all visible content nodes (both native ItemDetail groups
-        // and any custom nodes added by other plugins such as marketboard price plugins).
-        var contentBottomY = MeasureContentBottomY(addon, insertNode, currentWindowHeight);
-        var artY = contentBottomY > 0f
-            ? contentBottomY + 8f
-            : Math.Max(8f, currentWindowHeight - 10f);
-
-        var scale = Math.Clamp(configuration.ArtworkScale, 0.3f, 1.0f);
-        var maxWidth = Math.Max(48f, rootNode->Width - 20f);
-        var artSize = MathF.Round(maxWidth * scale);
-
-        // Mount Guide artwork textures (068xxx) are 1:1 square (192x192 NQ / 384x384 HR1).
-        var artX = (rootNode->Width - artSize) * 0.5f;
-        var neededHeight = (ushort)Math.Clamp(MathF.Ceiling(artY + artSize + 14f), 0f, ushort.MaxValue);
-        var expandedHeight = Math.Max(currentWindowHeight, neededHeight);
-
-        artworkNode!.Position = new Vector2(artX, artY);
-        artworkNode.Size = new Vector2(artSize, artSize);
-
-        if (expandedHeight > currentWindowHeight)
-        {
-            lastAddedHeight = (ushort)(expandedHeight - currentWindowHeight);
-            SetTooltipHeight(addon, bgNode, insertNode, expandedHeight);
-        }
-        else
-        {
-            lastAddedHeight = 0;
-        }
-
-        log.Debug(
-            $"[Artwork] Layout: contentBottomY={contentBottomY:F1}, artY={artY:F1}, artSize={artSize:F0}, " +
-            $"winH={currentWindowHeight} -> {expandedHeight} (+{lastAddedHeight})");
-
-        return true;
-    }
-
-    private unsafe float MeasureContentBottomY(AtkUnitBase* addon, AtkResNode* insertNode, ushort currentWindowHeight)
-    {
-        var rootNode = addon->RootNode;
-        if (rootNode == null)
-            return 0f;
-
-        var windowResNode = addon->WindowNode != null ? &addon->WindowNode->AtkResNode : null;
-        var collisionNode = addon->WindowCollisionNode != null ? &addon->WindowCollisionNode->AtkResNode : null;
-        var headerCollisionNode = addon->WindowHeaderCollisionNode != null ? &addon->WindowHeaderCollisionNode->AtkResNode : null;
-        var artworkResNode = IsNodeValid() ? &artworkNode!.Node->AtkResNode : null;
-        var maxBottom = 0f;
-
-        var firstChild = rootNode->ChildNode;
-        if (firstChild == null)
-            return 0f;
-
-        // Walk to the start of the sibling list and traverse forward so every child is visited regardless of insertion end.
-        while (firstChild->PrevSiblingNode != null)
-            firstChild = firstChild->PrevSiblingNode;
-
-        for (var child = firstChild; child != null; child = child->NextSiblingNode)
-        {
-            if (child == windowResNode || child == collisionNode || child == headerCollisionNode || child == insertNode || child == artworkResNode)
-                continue;
-
-            if (child->NodeId == ArtworkNodeId || child->Type == NodeType.Collision)
-                continue;
-
-            if (!child->IsVisible())
-                continue;
-
-            // Skip full-window background frames/borders that span the entire tooltip height.
-            if (child->Y <= 2f && child->Height >= currentWindowHeight - 4 && child->Type is NodeType.NineGrid or NodeType.Image)
-                continue;
-
-            var bottom = MeasureNodeTreeBottomY(child, 0f, artworkResNode);
-            if (bottom > maxBottom)
-                maxBottom = bottom;
-        }
-
-        return maxBottom;
-    }
-
-    private unsafe float MeasureNodeTreeBottomY(AtkResNode* node, float parentY, AtkResNode* artworkResNode)
-    {
-        if (node == null || node == artworkResNode || !node->IsVisible())
-            return 0f;
-
-        var absY = parentY + node->Y;
-        var scaleY = node->ScaleY > 0f ? node->ScaleY : 1f;
-        var maxBottom = node->Height > 0 ? absY + node->Height * scaleY : 0f;
-
-        // Container ResNodes may have Height smaller than their dynamic text children.
-        if (node->Type == NodeType.Res && node->ChildNode != null)
-        {
-            var firstChild = node->ChildNode;
-            while (firstChild->PrevSiblingNode != null)
-                firstChild = firstChild->PrevSiblingNode;
-
-            for (var child = firstChild; child != null; child = child->NextSiblingNode)
-            {
-                if (child == artworkResNode || child->NodeId == ArtworkNodeId || child->Type == NodeType.Collision || !child->IsVisible())
-                    continue;
-
-                var childBottom = MeasureNodeTreeBottomY(child, absY, artworkResNode);
-                if (childBottom > maxBottom)
-                    maxBottom = childBottom;
-            }
-        }
-
-        return maxBottom;
-    }
-
-    private static unsafe void SetTooltipHeight(AtkUnitBase* addon, AtkResNode* bgNode, AtkResNode* insertNode, ushort height)
-    {
-        if (addon->WindowNode != null)
-            addon->WindowNode->AtkResNode.SetHeight(height);
-
-        if (bgNode != null)
-            bgNode->SetHeight(height);
-
-        if (insertNode != null)
-            insertNode->SetPositionFloat(insertNode->X, height - 20f);
-
-        if (addon->RootNode != null)
-            addon->RootNode->SetHeight(height);
-    }
-
     private void LoadArtworkTextureAsync(uint artworkIconId)
     {
         var generation = Interlocked.Increment(ref loadGeneration);
         loadedArtworkIconId = artworkIconId;
+        isTextureLoaded = false;
 
         if (IsNodeValid())
             artworkNode!.IsVisible = false;
@@ -422,6 +267,7 @@ public sealed class TooltipArtworkController : IDisposable
                     artworkNode.FitTexture = true;
                     artworkNode.IsVisible = true;
                     artworkNode.MarkDirty();
+                    isTextureLoaded = true;
                 }).ConfigureAwait(false);
             }
             catch (Exception ex)
@@ -433,69 +279,109 @@ public sealed class TooltipArtworkController : IDisposable
 
     private unsafe void OnPreUpdate(AddonEvent type, AddonArgs args)
     {
-        if (!isArtworkActive || useImGuiFallback || args.Addon.IsNull)
+        if (args.Addon.IsNull)
             return;
 
         var addon = (AtkUnitBase*)args.Addon.Address;
-        if (addon == null || !addon->IsVisible || addon->RootNode == null || addon->WindowNode == null)
+        if (addon == null)
             return;
 
+        // Safety net in case a previous frame ran PreUpdate without PostDraw.
+        if (hasTemporaryLayout)
+            RestoreTemporaryLayout(addon);
+
+        if (!isArtworkActive || useImGuiFallback || !configuration.ShowArtwork || !addon->IsVisible || !IsNodeValid())
+            return;
+
+        var rootNode = addon->RootNode;
+        var windowNode = addon->WindowNode;
+        var insertNode = addon->GetNodeById(2);
+        if (rootNode == null || windowNode == null || windowNode->Component == null || insertNode == null)
+            return;
+
+        var bgNode = windowNode->Component->UldManager.SearchNodeById(2);
+
+        // Save the untouched height & Y (after the game and any other tooltip plugins laid out their content).
+        savedWindowHeight = windowNode->AtkResNode.Height;
+        savedBgHeight = bgNode != null ? bgNode->Height : savedWindowHeight;
+        savedRootHeight = rootNode->Height;
+        savedInsertNodeY = insertNode->Y;
+        savedRootY = rootNode->GetYShort();
+        hasTemporaryLayout = true;
+
+        var scale = Math.Clamp(configuration.ArtworkScale, 0.3f, 1.0f);
+        var maxWidth = Math.Max(48f, rootNode->Width - 20f);
+        var artSize = MathF.Round(maxWidth * scale);
+
+        // Mount Guide artwork textures (068xxx) are 1:1 square (192x192 NQ / 384x384 HR1).
+        var artX = (rootNode->Width - artSize) * 0.5f;
+        var artY = Math.Max(8f, savedWindowHeight - 12f);
+        var expandedHeight = (ushort)Math.Clamp(MathF.Ceiling(artY + artSize + 16f), savedWindowHeight, ushort.MaxValue);
+
+        artworkNode!.Position = new Vector2(artX, artY);
+        artworkNode.Size = new Vector2(artSize, artSize);
+        if (isTextureLoaded)
+            artworkNode.IsVisible = true;
+
+        windowNode->AtkResNode.SetHeight(expandedHeight);
+        if (bgNode != null)
+            bgNode->SetHeight(expandedHeight);
+
+        insertNode->SetPositionFloat(insertNode->X, expandedHeight - 20f);
+        rootNode->SetHeight(expandedHeight);
+
+        // Keep the expanded tooltip on-screen, respecting UI scale.
         var uiScale = addon->Scale > 0f ? addon->Scale : 1f;
         var screenHeight = (float)Device.Instance()->Height;
         var padding = 8f * uiScale;
-        var top = (float)addon->RootNode->GetYShort();
-        var scaledHeight = addon->WindowNode->AtkResNode.Height * uiScale;
+        var scaledHeight = expandedHeight * uiScale;
 
-        if (top + scaledHeight > screenHeight - padding)
+        if (savedRootY + scaledHeight > screenHeight - padding)
         {
             var clampedY = (short)Math.Max(padding, screenHeight - padding - scaledHeight);
-            savedRootY = addon->RootNode->GetYShort();
-            hasSavedRootY = true;
-            addon->RootNode->SetYShort(clampedY);
+            rootNode->SetYShort(clampedY);
         }
     }
 
     private unsafe void OnPostDraw(AddonEvent type, AddonArgs args)
     {
-        if (!hasSavedRootY || args.Addon.IsNull)
+        if (!hasTemporaryLayout || args.Addon.IsNull)
             return;
 
         var addon = (AtkUnitBase*)args.Addon.Address;
-        RestoreClampedY(addon);
+        RestoreTemporaryLayout(addon);
     }
 
-    private unsafe void RestoreClampedY(AtkUnitBase* addon)
+    private unsafe void RestoreTemporaryLayout(AtkUnitBase* addon)
     {
-        if (!hasSavedRootY)
+        if (!hasTemporaryLayout)
             return;
 
-        hasSavedRootY = false;
-        if (addon != null && addon->RootNode != null)
-            addon->RootNode->SetYShort(savedRootY);
-    }
+        hasTemporaryLayout = false;
 
-    private unsafe void RestoreAddedHeight(AtkUnitBase* addon)
-    {
-        if (lastAddedHeight == 0)
+        if (addon == null)
             return;
 
-        var delta = lastAddedHeight;
-        lastAddedHeight = 0;
+        if (addon->WindowNode != null)
+        {
+            addon->WindowNode->AtkResNode.SetHeight(savedWindowHeight);
+            if (addon->WindowNode->Component != null)
+            {
+                var bgNode = addon->WindowNode->Component->UldManager.SearchNodeById(2);
+                if (bgNode != null)
+                    bgNode->SetHeight(savedBgHeight);
+            }
+        }
 
-        if (addon == null || addon->WindowNode == null)
-            return;
-
-        var currentHeight = addon->WindowNode->AtkResNode.Height;
-        if (currentHeight <= delta + 20)
-            return;
-
-        var restoredHeight = (ushort)(currentHeight - delta);
-        var bgNode = addon->WindowNode->Component != null
-            ? addon->WindowNode->Component->UldManager.SearchNodeById(2)
-            : null;
         var insertNode = addon->GetNodeById(2);
+        if (insertNode != null)
+            insertNode->SetPositionFloat(insertNode->X, savedInsertNodeY);
 
-        SetTooltipHeight(addon, bgNode, insertNode, restoredHeight);
+        if (addon->RootNode != null)
+        {
+            addon->RootNode->SetHeight(savedRootHeight);
+            addon->RootNode->SetYShort(savedRootY);
+        }
     }
 
     private void HideNativeNode()
@@ -507,6 +393,7 @@ public sealed class TooltipArtworkController : IDisposable
     private void DisposeNativeNode()
     {
         loadedArtworkIconId = 0;
+        isTextureLoaded = false;
         attachedAddonPtr = nint.Zero;
 
         if (IsNodeValid())
