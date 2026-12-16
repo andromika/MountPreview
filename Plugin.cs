@@ -27,6 +27,7 @@ public sealed class Plugin : IAsyncDalamudPlugin
     public Configuration Configuration { get; private set; } = null!;
     public MountDetector MountDetector { get; private set; } = null!;
     public TooltipArtworkController ArtworkController { get; private set; } = null!;
+    public TooltipIconController IconController { get; private set; } = null!;
     public TooltipDetector TooltipDetector { get; private set; } = null!;
 
     public readonly WindowSystem WindowSystem = new("MountPreview");
@@ -41,7 +42,8 @@ public sealed class Plugin : IAsyncDalamudPlugin
 
         MountDetector = new MountDetector(DataManager, TextureProvider);
         ArtworkController = new TooltipArtworkController(Configuration, TextureProvider, Framework, AddonLifecycle, Log);
-        TooltipDetector = new TooltipDetector(AddonLifecycle, GameGui, MountDetector, ArtworkController, Log);
+        IconController = new TooltipIconController(Configuration, Log);
+        TooltipDetector = new TooltipDetector(AddonLifecycle, GameGui, MountDetector, ArtworkController, IconController, Log);
 
         configWindow = new ConfigWindow(this);
         WindowSystem.AddWindow(configWindow);
@@ -56,7 +58,7 @@ public sealed class Plugin : IAsyncDalamudPlugin
         PluginInterface.UiBuilder.OpenMainUi += ToggleConfigUi;
 
         isLoaded = true;
-        Log.Information("MountPreview loaded (Milestone 2: Artwork).");
+        Log.Information("MountPreview loaded (Milestone 3: Icon Swap).");
     }
 
     public async ValueTask DisposeAsync()
@@ -76,6 +78,7 @@ public sealed class Plugin : IAsyncDalamudPlugin
             await Framework.RunOnTick(() =>
             {
                 TooltipDetector.Dispose();
+                IconController.Dispose();
                 ArtworkController.Dispose();
             });
         }

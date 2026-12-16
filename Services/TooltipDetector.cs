@@ -17,6 +17,7 @@ public sealed unsafe class TooltipDetector : IDisposable
     private readonly IGameGui gameGui;
     private readonly MountDetector mountDetector;
     private readonly TooltipArtworkController artworkController;
+    private readonly TooltipIconController iconController;
     private readonly IPluginLog log;
 
     private uint lastLoggedItemId;
@@ -33,12 +34,14 @@ public sealed unsafe class TooltipDetector : IDisposable
         IGameGui gameGui,
         MountDetector mountDetector,
         TooltipArtworkController artworkController,
+        TooltipIconController iconController,
         IPluginLog log)
     {
         this.addonLifecycle = addonLifecycle;
         this.gameGui = gameGui;
         this.mountDetector = mountDetector;
         this.artworkController = artworkController;
+        this.iconController = iconController;
         this.log = log;
 
         this.addonLifecycle.RegisterListener(AddonEvent.PostRequestedUpdate, AddonName, OnPostRequestedUpdate);
@@ -46,19 +49,21 @@ public sealed unsafe class TooltipDetector : IDisposable
         this.addonLifecycle.RegisterListener(AddonEvent.PreFinalize, AddonName, OnTooltipFinalizing);
     }
 
-    public void RefreshActiveTooltip(bool showArtwork)
+    public void RefreshActiveTooltip(Configuration configuration)
     {
         var addon = RaptureAtkUnitManager.Instance()->GetAddonByName(AddonName);
         if (addon == null || !addon->IsVisible)
             return;
 
-        if (!showArtwork)
-        {
+        if (!configuration.ShowArtwork)
             artworkController.OnToggleOff(addon);
-            return;
-        }
+        else
+            artworkController.UpdateForItem(addon, CurrentMount);
 
-        artworkController.UpdateForItem(addon, CurrentMount);
+        if (!configuration.ReplaceItemIcon)
+            iconController.RestoreIcon(addon);
+        else
+            iconController.UpdateForItem(addon, CurrentMount);
     }
 
     public void Dispose()
@@ -75,6 +80,7 @@ public sealed unsafe class TooltipDetector : IDisposable
         {
             ClearState();
             artworkController.ClearArtwork(null);
+            iconController.UpdateForItem(null, null);
             return;
         }
 
@@ -84,6 +90,7 @@ public sealed unsafe class TooltipDetector : IDisposable
         {
             ClearState();
             artworkController.UpdateForItem(addon, null);
+            iconController.UpdateForItem(addon, null);
             return;
         }
 
@@ -105,6 +112,7 @@ public sealed unsafe class TooltipDetector : IDisposable
                     $"Mount #{mountInfo.MountId} '{mountInfo.MountName}' (Icon={mountInfo.MountIconId}, Art={mountInfo.ArtworkIconId})");
             }
 
+            iconController.UpdateForItem(addon, mountInfo);
             artworkController.UpdateForItem(addon, mountInfo);
         }
         else
@@ -118,6 +126,7 @@ public sealed unsafe class TooltipDetector : IDisposable
                 log.Debug($"[Detection] Non-mount item via {source}: '{CurrentItemName}' (ItemId={normalizedId})");
             }
 
+            iconController.UpdateForItem(addon, null);
             artworkController.UpdateForItem(addon, null);
         }
     }
@@ -125,6 +134,7 @@ public sealed unsafe class TooltipDetector : IDisposable
     private void OnTooltipHidden(AddonEvent type, AddonArgs args)
     {
         var addon = args.Addon.IsNull ? null : (AtkUnitBase*)args.Addon.Address;
+        iconController.OnTooltipHidden(addon);
         artworkController.OnTooltipHidden(addon);
         ClearState();
     }
@@ -132,6 +142,7 @@ public sealed unsafe class TooltipDetector : IDisposable
     private void OnTooltipFinalizing(AddonEvent type, AddonArgs args)
     {
         var addon = args.Addon.IsNull ? null : (AtkUnitBase*)args.Addon.Address;
+        iconController.OnTooltipFinalizing(addon);
         artworkController.OnTooltipFinalizing(addon);
         ClearState();
     }
