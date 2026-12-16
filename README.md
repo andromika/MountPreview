@@ -20,4 +20,4 @@ Use `/mountpreview`
 ### Installation
 
 For now, custom repo it is
-`https://raw.githubusercontent.com/andromika/MountPreview/refs/heads/main/pluginmaster.json`
+```https://raw.githubusercontent.com/andromika/MountPreview/refs/heads/main/pluginmaster.json```
