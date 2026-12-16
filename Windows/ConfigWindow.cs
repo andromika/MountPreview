@@ -41,10 +41,11 @@ public class ConfigWindow : Window, IDisposable
             config.ReplaceItemIcon = replaceIcon;
             config.Save();
             detector.RefreshActiveTooltip(config);
+            plugin.InventoryLootIconController.RefreshAll();
         }
 
         if (ImGui.IsItemHovered())
-            ImGui.SetTooltip("In the item tooltip, show the mount's icon instead of the item's.");
+            ImGui.SetTooltip("Show the mount's icon instead of the item's in tooltips, inventory, and loot drops.");
 
         var showArtwork = config.ShowArtwork;
         if (ImGui.Checkbox("Show artwork", ref showArtwork))
@@ -85,7 +86,7 @@ public class ConfigWindow : Window, IDisposable
             var icon = plugin.IconController;
 
             ImGui.TextUnformatted($"Artwork Renderer: {(artwork.IsUsingFallback ? "ImGui Overlay Fallback" : artwork.IsNativeNodeAttached ? "KamiToolKit Native Node" : "Idle")}");
-            ImGui.TextUnformatted($"Icon Swapped: {(icon.IsIconReplaced ? "Yes" : "No")}");
+            ImGui.TextUnformatted($"Tooltip Icon Swapped: {(icon.IsIconReplaced ? "Yes" : "No")}");
             ImGui.TextUnformatted($"Tooltip Active: {(detector.IsTooltipVisible ? "Yes" : "No")} ({detector.CurrentSource})");
 
             if (detector.CurrentMount is { } mount)

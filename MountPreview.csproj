@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <Project Sdk="Dalamud.NET.Sdk/15.0.0">
   <PropertyGroup>
-    <Version>1.0.0.0</Version>
-    <Author>astra</Author>
+    <Version>1.2.0.0</Version>
+    <Author>Mika Nephenee</Author>
     <Name>MountPreview</Name>
-    <Punchline>Preview mount icons and Mount Guide artwork in item tooltips.</Punchline>
-    <Description>Replaces mount item icons in tooltips with the mount's icon and attaches the Mount Guide artwork preview to ItemDetail.</Description>
+    <Punchline>Identify mounts directly from the item that contains them.</Punchline>
+    <Description>Ever threw away some random cog thinking its trash just to realise it was a mount? This replaces mount item icons in tooltips with the mount's icon and attaches the Mount Guide artwork preview to ItemDetail.</Description>
     <Tags>mount;preview;tooltip;icon;artwork</Tags>
   </PropertyGroup>
 

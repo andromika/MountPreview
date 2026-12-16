@@ -28,6 +28,7 @@ public sealed class Plugin : IAsyncDalamudPlugin
     public MountDetector MountDetector { get; private set; } = null!;
     public TooltipArtworkController ArtworkController { get; private set; } = null!;
     public TooltipIconController IconController { get; private set; } = null!;
+    public InventoryLootIconController InventoryLootIconController { get; private set; } = null!;
     public TooltipDetector TooltipDetector { get; private set; } = null!;
 
     public readonly WindowSystem WindowSystem = new("MountPreview");
@@ -43,6 +44,7 @@ public sealed class Plugin : IAsyncDalamudPlugin
         MountDetector = new MountDetector(DataManager, TextureProvider);
         ArtworkController = new TooltipArtworkController(Configuration, TextureProvider, Framework, AddonLifecycle, Log);
         IconController = new TooltipIconController(Configuration, Log);
+        InventoryLootIconController = new InventoryLootIconController(Configuration, MountDetector, GameGui, Framework);
         TooltipDetector = new TooltipDetector(AddonLifecycle, GameGui, MountDetector, ArtworkController, IconController, Log);
 
         configWindow = new ConfigWindow(this);
@@ -78,6 +80,7 @@ public sealed class Plugin : IAsyncDalamudPlugin
             await Framework.RunOnTick(() =>
             {
                 TooltipDetector.Dispose();
+                InventoryLootIconController.Dispose();
                 IconController.Dispose();
                 ArtworkController.Dispose();
             });
