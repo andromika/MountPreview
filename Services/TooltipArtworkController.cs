@@ -36,17 +36,14 @@ public sealed class TooltipArtworkController : IDisposable
     private uint loadedArtworkIconId;
     private int loadGeneration;
 
-    // Temporary PreUpdate -> PostDraw expansion/clamping state so other plugins
-    // (e.g. Price Insight) and Alt-hide/show never see our expanded tooltip height.
+    // expand in PreUpdate and put everything back in PostDraw so other tooltip plugins
+    // (like Price Insight) and Alt-hide/show never see our extra height
     private bool hasTemporaryLayout;
     private ushort savedWindowHeight;
     private ushort savedBgHeight;
     private ushort savedRootHeight;
     private float savedInsertNodeY;
     private short savedRootY;
-
-    public bool IsNativeNodeAttached => IsNodeValid() && attachedAddonPtr != nint.Zero;
-    public bool IsUsingFallback => useImGuiFallback;
 
     public TooltipArtworkController(
         Configuration configuration,
@@ -101,16 +98,6 @@ public sealed class TooltipArtworkController : IDisposable
         }
     }
 
-    public unsafe void OnToggleOff(AtkUnitBase* addon)
-    {
-        ClearArtwork(addon);
-    }
-
-    public unsafe void OnTooltipHidden(AtkUnitBase* addon)
-    {
-        ClearArtwork(addon);
-    }
-
     public unsafe void OnTooltipFinalizing(AtkUnitBase* addon)
     {
         RestoreTemporaryLayout(addon);
@@ -129,9 +116,6 @@ public sealed class TooltipArtworkController : IDisposable
         activeMount = null;
     }
 
-    /// <summary>
-    /// Renders the ImGui overlay fallback if native node attachment was unavailable.
-    /// </summary>
     public unsafe void DrawFallbackOverlay()
     {
         if (!useImGuiFallback || !isArtworkActive || !configuration.ShowArtwork || activeMount is not { HasArtworkTexture: true } mount)
@@ -163,6 +147,7 @@ public sealed class TooltipArtworkController : IDisposable
         var posX = bounds.Pos1.X + (tooltipWidth - frameSize) * 0.5f;
         var posY = bounds.Pos2.Y + 4f * uiScale;
 
+        // flip above the tooltip if there isn't room below
         if (posY + frameSize > vpPos.Y + vpSize.Y - padding)
             posY = bounds.Pos1.Y - frameSize - 4f * uiScale;
 
@@ -206,7 +191,7 @@ public sealed class TooltipArtworkController : IDisposable
         var insertNode = addon->GetNodeById(2);
         if (insertNode == null)
         {
-            log.Warning("[Artwork] ItemDetail node #2 not found; falling back to ImGui overlay.");
+            log.Warning("ItemDetail node #2 not found, falling back to ImGui overlay.");
             return false;
         }
 
@@ -230,7 +215,7 @@ public sealed class TooltipArtworkController : IDisposable
         }
         catch (Exception ex)
         {
-            log.Error(ex, "[Artwork] Failed to attach KamiToolKit ImGuiImageNode; falling back to ImGui overlay.");
+            log.Error(ex, "Failed to attach artwork node, falling back to ImGui overlay.");
             DisposeNativeNode();
             return false;
         }
@@ -272,7 +257,7 @@ public sealed class TooltipArtworkController : IDisposable
             }
             catch (Exception ex)
             {
-                log.Warning(ex, $"[Artwork] Failed to load artwork icon {artworkIconId}.");
+                log.Warning(ex, $"Failed to load mount artwork icon {artworkIconId}.");
             }
         });
     }
@@ -286,7 +271,7 @@ public sealed class TooltipArtworkController : IDisposable
         if (addon == null)
             return;
 
-        // Safety net in case a previous frame ran PreUpdate without PostDraw.
+        // just in case PreUpdate ran on a frame that never drew
         if (hasTemporaryLayout)
             RestoreTemporaryLayout(addon);
 
@@ -301,7 +286,6 @@ public sealed class TooltipArtworkController : IDisposable
 
         var bgNode = windowNode->Component->UldManager.SearchNodeById(2);
 
-        // Save the untouched height & Y (after the game and any other tooltip plugins laid out their content).
         savedWindowHeight = windowNode->AtkResNode.Height;
         savedBgHeight = bgNode != null ? bgNode->Height : savedWindowHeight;
         savedRootHeight = rootNode->Height;
@@ -313,7 +297,7 @@ public sealed class TooltipArtworkController : IDisposable
         var maxWidth = Math.Max(48f, rootNode->Width - 20f);
         var artSize = MathF.Round(maxWidth * scale);
 
-        // Mount Guide artwork textures (068xxx) are 1:1 square (192x192 NQ / 384x384 HR1).
+        // mount guide art (068xxx) is square
         var artX = (rootNode->Width - artSize) * 0.5f;
         var artY = Math.Max(8f, savedWindowHeight - 12f);
         var expandedHeight = (ushort)Math.Clamp(MathF.Ceiling(artY + artSize + 16f), savedWindowHeight, ushort.MaxValue);
@@ -330,7 +314,7 @@ public sealed class TooltipArtworkController : IDisposable
         insertNode->SetPositionFloat(insertNode->X, expandedHeight - 20f);
         rootNode->SetHeight(expandedHeight);
 
-        // Keep the expanded tooltip on-screen, respecting UI scale.
+        // keep the tooltip from going off the bottom of the screen
         var uiScale = addon->Scale > 0f ? addon->Scale : 1f;
         var screenHeight = (float)Device.Instance()->Height;
         var padding = 8f * uiScale;
@@ -397,9 +381,7 @@ public sealed class TooltipArtworkController : IDisposable
         attachedAddonPtr = nint.Zero;
 
         if (IsNodeValid())
-        {
             artworkNode!.Dispose();
-        }
 
         artworkNode = null;
     }
