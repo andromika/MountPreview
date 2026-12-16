@@ -20,10 +20,7 @@ public sealed class MountDetector
         this.textureProvider = textureProvider;
     }
 
-    /// <summary>
-    /// Normalizes raw item IDs from <see cref="IGameGui.HoveredItem"/> or <c>AgentItemDetail</c>,
-    /// stripping HQ (+1,000,000) and collectible (+500,000) offsets and ignoring event items (>= 2,000,000).
-    /// </summary>
+    // strip HQ (+1m) and collectible (+500k) offsets; ignore event items (>= 2m)
     public static uint NormalizeItemId(ulong rawItemId)
     {
         if (rawItemId is 0 or >= 2_000_000)
@@ -32,82 +29,55 @@ public sealed class MountDetector
         return (uint)(rawItemId % 500_000);
     }
 
-    public bool TryGetItemName(uint baseItemId, out string itemName)
-    {
-        itemName = string.Empty;
-        if (baseItemId == 0)
-            return false;
-
-        var itemSheet = dataManager.GetExcelSheet<Item>();
-        if (!itemSheet.TryGetRow(baseItemId, out var item))
-            return false;
-
-        itemName = item.Name.ExtractText();
-        return true;
-    }
-
     public bool TryGetMountInfo(uint baseItemId, out MountItemInfo? info)
     {
         info = null;
         if (baseItemId == 0)
             return false;
 
-        if (cache.TryGetValue(baseItemId, out info))
-            return info != null;
+        if (!cache.TryGetValue(baseItemId, out info))
+        {
+            info = LookupMount(baseItemId);
+            cache[baseItemId] = info;
+        }
 
+        return info != null;
+    }
+
+    private MountItemInfo? LookupMount(uint baseItemId)
+    {
         var itemSheet = dataManager.GetExcelSheet<Item>();
         if (!itemSheet.TryGetRow(baseItemId, out var item))
-        {
-            cache[baseItemId] = null;
-            return false;
-        }
+            return null;
 
         if (item.ItemAction.RowId == 0 || !item.ItemAction.IsValid)
-        {
-            cache[baseItemId] = null;
-            return false;
-        }
+            return null;
 
         var itemAction = item.ItemAction.Value;
         if (itemAction.Action.RowId != MountUnlockActionId || itemAction.Data.Count == 0)
-        {
-            cache[baseItemId] = null;
-            return false;
-        }
+            return null;
 
         uint mountId = itemAction.Data[0];
         if (mountId == 0)
-        {
-            cache[baseItemId] = null;
-            return false;
-        }
+            return null;
 
         var mountSheet = dataManager.GetExcelSheet<Mount>();
         if (!mountSheet.TryGetRow(mountId, out var mount) || mount.Icon == 0)
-        {
-            cache[baseItemId] = null;
-            return false;
-        }
+            return null;
 
         uint mountIconId = mount.Icon;
         uint artworkIconId = mountIconId + ArtworkIconOffset;
 
-        var mountIconPath = ResolveIconPath(mountIconId);
-        var artworkIconPath = ResolveIconPath(artworkIconId);
-
-        info = new MountItemInfo(
-            ItemId: baseItemId,
-            ItemName: item.Name.ExtractText(),
-            ItemIconId: item.Icon,
-            MountId: mountId,
-            MountName: mount.Singular.ExtractText(),
-            MountIconId: mountIconId,
-            ArtworkIconId: artworkIconId,
-            MountIconPath: mountIconPath,
-            ArtworkIconPath: artworkIconPath);
-
-        cache[baseItemId] = info;
-        return true;
+        return new MountItemInfo(
+            baseItemId,
+            item.Name.ExtractText(),
+            item.Icon,
+            mountId,
+            mount.Singular.ExtractText(),
+            mountIconId,
+            artworkIconId,
+            ResolveIconPath(mountIconId),
+            ResolveIconPath(artworkIconId));
     }
 
     private string? ResolveIconPath(uint iconId)
