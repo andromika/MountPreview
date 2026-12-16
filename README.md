@@ -23,3 +23,6 @@ For now, custom repo it is
 ```
 https://gist.githubusercontent.com/andromika/80cf08ae41dc678cb222cb1306723865/raw/157be08547953213539c55b99cc8f51d198370bb/pluginmaster.json
 ```
+
+### Known Issues
+Icon replacement doesn't work everywhere, these need to be added on a per-case basis and for now only inventory and needgreed window work. Marketboard icons arent replaced yet (tooltip works just fine though)
