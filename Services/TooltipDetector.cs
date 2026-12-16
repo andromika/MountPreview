@@ -46,11 +46,17 @@ public sealed unsafe class TooltipDetector : IDisposable
         this.addonLifecycle.RegisterListener(AddonEvent.PreFinalize, AddonName, OnTooltipFinalizing);
     }
 
-    public void RefreshActiveTooltip()
+    public void RefreshActiveTooltip(bool showArtwork)
     {
         var addon = RaptureAtkUnitManager.Instance()->GetAddonByName(AddonName);
         if (addon == null || !addon->IsVisible)
             return;
+
+        if (!showArtwork)
+        {
+            artworkController.OnToggleOff(addon);
+            return;
+        }
 
         artworkController.UpdateForItem(addon, CurrentMount);
     }

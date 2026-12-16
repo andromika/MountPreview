@@ -40,7 +40,7 @@ public class ConfigWindow : Window, IDisposable
         {
             config.ShowArtwork = showArtwork;
             config.Save();
-            detector.RefreshActiveTooltip();
+            detector.RefreshActiveTooltip(config.ShowArtwork);
         }
 
         ImGui.Spacing();
