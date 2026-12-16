@@ -21,5 +21,5 @@ Use `/mountpreview`
 
 For now, custom repo it is
 ```
-https://raw.githubusercontent.com/andromika/MountPreview/refs/heads/main/pluginmaster.json
+https://gist.githubusercontent.com/andromika/80cf08ae41dc678cb222cb1306723865/raw/157be08547953213539c55b99cc8f51d198370bb/pluginmaster.json
 ```
