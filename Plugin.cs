@@ -45,7 +45,7 @@ public sealed class Plugin : IAsyncDalamudPlugin
         ArtworkController = new TooltipArtworkController(Configuration, TextureProvider, Framework, AddonLifecycle, Log);
         IconController = new TooltipIconController(Configuration, Log);
         InventoryLootIconController = new InventoryLootIconController(Configuration, MountDetector, GameGui, Framework);
-        TooltipDetector = new TooltipDetector(AddonLifecycle, GameGui, MountDetector, ArtworkController, IconController, Log);
+        TooltipDetector = new TooltipDetector(AddonLifecycle, GameGui, MountDetector, ArtworkController, IconController);
 
         configWindow = new ConfigWindow(this);
         WindowSystem.AddWindow(configWindow);
@@ -60,7 +60,6 @@ public sealed class Plugin : IAsyncDalamudPlugin
         PluginInterface.UiBuilder.OpenMainUi += ToggleConfigUi;
 
         isLoaded = true;
-        Log.Information("MountPreview loaded.");
     }
 
     public async ValueTask DisposeAsync()
