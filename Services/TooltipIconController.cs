@@ -14,8 +14,6 @@ public sealed class TooltipIconController : IDisposable
     private uint savedOriginalIconId;
     private uint replacedMountIconId;
 
-    public bool IsIconReplaced => isIconReplaced;
-
     public TooltipIconController(Configuration configuration, IPluginLog log)
     {
         this.configuration = configuration;
@@ -32,8 +30,7 @@ public sealed class TooltipIconController : IDisposable
 
         if (!configuration.ReplaceItemIcon || mountInfo == null || !mountInfo.HasMountIconTexture || mountInfo.MountIconId == 0)
         {
-            // During PostRequestedUpdate for a non-mount item, the game already loaded the new item's icon.
-            // Clear tracking without clobbering the newly loaded icon.
+            // game already loaded the new item's icon, just drop our saved state
             ClearState();
             return;
         }
@@ -41,7 +38,7 @@ public sealed class TooltipIconController : IDisposable
         var iconComponent = FindItemIconComponent(addon, mountInfo.ItemIconId, mountInfo.MountIconId);
         if (iconComponent == null)
         {
-            log.Warning("[IconSwap] Could not locate ItemIcon AtkComponentIcon in ItemDetail UldManager.NodeList.");
+            log.Warning("Could not find item icon component in ItemDetail.");
             return;
         }
 
@@ -53,11 +50,7 @@ public sealed class TooltipIconController : IDisposable
         replacedMountIconId = mountInfo.MountIconId;
 
         if (iconComponent->IconId != mountInfo.MountIconId)
-        {
-            var loaded = iconComponent->LoadIcon(mountInfo.MountIconId);
-            log.Debug(
-                $"[IconSwap] Swapped ItemDetail icon {originalIconId} -> {mountInfo.MountIconId} (LoadIcon={loaded}).");
-        }
+            iconComponent->LoadIcon(mountInfo.MountIconId);
 
         isIconReplaced = true;
     }
@@ -76,19 +69,7 @@ public sealed class TooltipIconController : IDisposable
 
         var iconComponent = FindItemIconComponent(addon, mountId, originalId);
         if (iconComponent != null && iconComponent->IconId == mountId)
-        {
             iconComponent->LoadIcon(originalId);
-        }
-    }
-
-    public unsafe void OnTooltipHidden(AtkUnitBase* addon)
-    {
-        RestoreIcon(addon);
-    }
-
-    public unsafe void OnTooltipFinalizing(AtkUnitBase* addon)
-    {
-        RestoreIcon(addon);
     }
 
     public unsafe void Dispose()
