@@ -18,3 +18,6 @@ Use `/mountpreview`
 <img width="319" height="118" alt="image" src="https://github.com/user-attachments/assets/4da43f7f-f898-4a51-913a-2c331073b6ad" />
 
 ### Installation
+
+For now, custom repo it is
+`https://raw.githubusercontent.com/andromika/MountPreview/refs/heads/main/pluginmaster.json`
