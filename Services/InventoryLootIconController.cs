@@ -152,7 +152,6 @@ public sealed class InventoryLootIconController : IDisposable // maybe separate 
 
     private unsafe void UpdateBagAddon(AtkUnitBase* bagAddon, int visualBagIndex, bool replace)
     {
-        /*
         var invManager = InventoryManager.Instance();
         if (invManager == null)
             return;
@@ -202,7 +201,6 @@ public sealed class InventoryLootIconController : IDisposable // maybe separate 
             var dragDrop = (AtkComponentDragDrop*)compNode->Component;
             ApplyIconSwap(GetIconFromDragDrop(dragDrop), dragDrop, mountInfo, replace);
         }
-        */
     }
 
     private unsafe void UpdateNeedGreed(bool replace)
