@@ -25,4 +25,7 @@ https://gist.githubusercontent.com/andromika/80cf08ae41dc678cb222cb1306723865/ra
 ```
 
 ### Known Issues
-Icon replacement doesn't work everywhere, these need to be added on a per-case basis and for now only inventory and needgreed window work. Marketboard icons arent replaced yet (tooltip works just fine though)
+ - Icon replacement doesn't work everywhere, these need to be added on a per-case basis and for now only inventory and needgreed window work. Marketboard icons arent replaced yet (tooltip works just fine though)
+ - There's some flickering sometimes in the inventory icons sometimes, remntants of me trying to figure out the underlying inventory ordering and display, that will be fixed eventually.
+ - 
+
