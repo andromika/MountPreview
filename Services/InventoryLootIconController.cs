@@ -8,7 +8,7 @@ using FFXIVClientStructs.FFXIV.Component.GUI;
 
 namespace MountPreview.Services;
 
-public sealed class InventoryLootIconController : IDisposable
+public sealed class InventoryLootIconController : IDisposable // maybe separate this
 {
     private const uint SlotNodeIdOffset = 3;
     private const uint DragDropIconNodeId = 2;
@@ -61,7 +61,7 @@ public sealed class InventoryLootIconController : IDisposable
 
     private unsafe void UpdateInventoryWindow(bool replace)
     {
-        var unitManager = RaptureAtkUnitManager.Instance();
+        var unitManager = RaptureAtkUnitManager.Instance(); // idk if intercept ok
         if (unitManager == null)
             return;
 
@@ -152,6 +152,7 @@ public sealed class InventoryLootIconController : IDisposable
 
     private unsafe void UpdateBagAddon(AtkUnitBase* bagAddon, int visualBagIndex, bool replace)
     {
+        /*
         var invManager = InventoryManager.Instance();
         if (invManager == null)
             return;
@@ -201,6 +202,7 @@ public sealed class InventoryLootIconController : IDisposable
             var dragDrop = (AtkComponentDragDrop*)compNode->Component;
             ApplyIconSwap(GetIconFromDragDrop(dragDrop), dragDrop, mountInfo, replace);
         }
+        */
     }
 
     private unsafe void UpdateNeedGreed(bool replace)
