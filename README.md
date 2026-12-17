@@ -29,3 +29,5 @@ https://gist.githubusercontent.com/andromika/80cf08ae41dc678cb222cb1306723865/ra
  - There's some flickering sometimes in the inventory icons sometimes, remntants of me trying to figure out the underlying inventory ordering and display, that will be fixed eventually.
  - 
 
+### TODO
+ - "Streamer mode", add an alternative preview window that does not draw directly into the game's native UI but in a separate dalamud window
