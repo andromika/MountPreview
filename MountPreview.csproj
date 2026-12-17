@@ -5,7 +5,7 @@
     <Author>Mika Nephenee</Author>
     <Name>MountPreview</Name>
     <Punchline>Identify mounts directly from the item that contains them.</Punchline>
-    <IconUrl>"https://raw.githubusercontent.com/andromika/MountPreview/refs/heads/main/images/icon.png"</IconUrl>
+    <IconUrl>https://raw.githubusercontent.com/andromika/MountPreview/refs/heads/main/images/icon.png</IconUrl>
     <Description>Ever threw away some random cog thinking its trash just to realise it was a mount? This replaces mount item icons in tooltips with the mount's icon and attaches the Mount Guide artwork preview to ItemDetail.</Description>
     <Tags>mount;preview;tooltip;icon;artwork</Tags>
   </PropertyGroup>
