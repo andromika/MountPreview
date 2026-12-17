@@ -239,7 +239,7 @@ public sealed class TooltipArtworkController : IDisposable
                     .RentAsync()
                     .ConfigureAwait(false);
 
-                await framework.RunOnTick(() =>
+                await framework.RunOnTick(() => // doesnt flicker but mayb move this over
                 {
                     if (generation != loadGeneration || !IsNodeValid() || !isArtworkActive)
                     {
@@ -323,7 +323,7 @@ public sealed class TooltipArtworkController : IDisposable
         if (savedRootY + scaledHeight > screenHeight - padding)
         {
             var clampedY = (short)Math.Max(padding, screenHeight - padding - scaledHeight);
-            rootNode->SetYShort(clampedY);
+            rootNode->SetYShort(clampedY); // check this later with marketboard and the painting preview together just in case
         }
     }
 
